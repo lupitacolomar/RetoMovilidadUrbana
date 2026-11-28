@@ -626,6 +626,63 @@ class Ciudad:
 
         self._display_list = None
         self.actualizar(0.0)
+        
+        # Cúpula de cielo con degradado nocturno (vibras Gotham)
+        cx_cielo, cy_cielo, cz_cielo = 0.0, 0.0, 0.0
+        radio_cielo = 1400.0
+        anillos = 12
+        sectores = 36
+
+        def color_cielo(t):
+            # t = 0 en horizonte (gris-azulado brumoso), t = 1 arriba (noche profunda Gotham)
+            r = 38 * (1 - t) + 10 * t
+            g = 44 * (1 - t) + 14 * t
+            b = 62 * (1 - t) + 28 * t
+            return (r, g, b)
+
+        for i in range(anillos):
+            t0 = i / anillos
+            t1 = (i + 1) / anillos
+            phi0 = t0 * (math.pi * 0.5)
+            phi1 = t1 * (math.pi * 0.5)
+            y0 = radio_cielo * math.sin(phi0)
+            y1 = radio_cielo * math.sin(phi1)
+            r0 = radio_cielo * math.cos(phi0)
+            r1 = radio_cielo * math.cos(phi1)
+            c_bot = color_cielo(t0)
+            c_top = color_cielo(t1)
+
+            for j in range(sectores):
+                a0 = 2 * math.pi * j / sectores
+                a1 = 2 * math.pi * (j + 1) / sectores
+                p00 = (cx_cielo + r0 * math.cos(a0), y0, cz_cielo + r0 * math.sin(a0))
+                p10 = (cx_cielo + r0 * math.cos(a1), y0, cz_cielo + r0 * math.sin(a1))
+                p11 = (cx_cielo + r1 * math.cos(a1), y1, cz_cielo + r1 * math.sin(a1))
+                p01 = (cx_cielo + r1 * math.cos(a0), y1, cz_cielo + r1 * math.sin(a0))
+                # Normales apuntando hacia adentro para verse desde el centro
+                bld.add_tri(p00, p01, p11, c_top, (0, -1, 0), rotar=False)
+                bld.add_tri(p00, p11, p10, c_bot, (0, -1, 0), rotar=False)
+
+        # Anillo de edificios lejanos en el horizonte para evitar vacío alrededor
+        rng_horizonte = random.Random(SEMILLA + 99)
+        n_bloques_lej = 48
+        radio_lej = 430.0
+        for k in range(n_bloques_lej):
+            ang = 2 * math.pi * k / n_bloques_lej
+            bx = math.cos(ang) * radio_lej
+            bz = math.sin(ang) * radio_lej
+            w_b = rng_horizonte.uniform(28.0, 52.0)
+            d_b = rng_horizonte.uniform(28.0, 52.0)
+            h_b = rng_horizonte.uniform(45.0, 145.0)
+            tono = rng_horizonte.randint(24, 42)
+            bld.add_caja(
+                bx - w_b / 2, -0.1, bz - d_b / 2,
+                bx + w_b / 2, h_b, bz + d_b / 2,
+                (tono, tono + 4, tono + 12),
+                (tono + 8, tono + 12, tono + 20),
+                rotar=False,
+                con_borde=False
+            )
 
     def _generar_edificios_solidos(self, ejes, bld):
         rng = self.rng

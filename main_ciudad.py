@@ -15,7 +15,7 @@ from Carro import ModeloCiudad
 from VistaCarro import VistaCarros
 
 ANCHO, ALTO = 1280, 800
-FONDO = (14 / 255, 14 / 255, 20 / 255)
+FONDO = (38 / 255, 44 / 255, 62 / 255)
 
 YAW0, PITCH0, DIST0 = 0.0, 40.0, 250.0
 FOV = 48.0            # grados (campo de visión vertical)
@@ -40,6 +40,12 @@ def configurar_gl():
     gl.glLoadIdentity()
     glu.gluPerspective(FOV, ANCHO / ALTO, 1.0, 4000.0)
     gl.glMatrixMode(gl.GL_MODELVIEW)
+    
+    gl.glEnable(gl.GL_FOG)
+    gl.glFogfv(gl.GL_FOG_COLOR, (*FONDO, 1.0))
+    gl.glFogi(gl.GL_FOG_MODE, gl.GL_EXP2)
+    gl.glFogf(gl.GL_FOG_DENSITY, 0.0018)
+    gl.glHint(gl.GL_FOG_HINT, gl.GL_NICEST)
 
 
 def colocar_camara(yaw, pitch, dist):
