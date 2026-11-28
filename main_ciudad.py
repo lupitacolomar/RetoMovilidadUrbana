@@ -1,7 +1,8 @@
-"""
+"""Simulación de tránsito en Gotham con agentes (AgentPy) y visor OpenGL.
+
 Controles
-Arrastrar con el mouse (botón izquierdo) para inclinar la cámara
- W / S acercar / alejar
+    Arrastrar con el mouse (botón izquierdo) ... rotar / inclinar la cámara
+    W / S ..................................... acercar / alejar
 """
 
 import pygame
@@ -10,14 +11,18 @@ from OpenGL import GL as gl
 from OpenGL import GLU as glu
 
 from Ciudad import Ciudad
-from Carro import crear_carros
+from Carro import ModeloCiudad
 from VistaCarro import VistaCarros
 
 ANCHO, ALTO = 1280, 800
 FONDO = (14 / 255, 14 / 255, 20 / 255)
 
 YAW0, PITCH0, DIST0 = 0.0, 40.0, 250.0
-FOV = 48.0          
+FOV = 48.0            # grados (campo de visión vertical)
+
+# Parámetros de la simulación (las variables del análisis)
+N_CARROS = 20         # cantidad de carros
+T_VERDE = 8.0         # segundos de verde de cada semáforo
 
 
 def configurar_gl():
@@ -41,27 +46,33 @@ def colocar_camara(yaw, pitch, dist):
     """Cámara orbital alrededor del centro de la ciudad (el origen)."""
     gl.glLoadIdentity()
     gl.glTranslatef(0.0, 0.0, -dist)
-    gl.glRotatef(pitch, 1.0, 0.0, 0.0)   
+    gl.glRotatef(pitch, 1.0, 0.0, 0.0)      # 90 = vista cenital
     gl.glRotatef(yaw, 0.0, 1.0, 0.0)
-    gl.glScalef(1.0, 1.0, -1.0)           
+    gl.glScalef(1.0, 1.0, -1.0)             # el norte (z grande) queda al fondo
 
 
 def main():
     pygame.init()
     pygame.display.set_mode((ANCHO, ALTO), DOUBLEBUF | OPENGL)
-    pygame.display.set_caption("Gotham City - simulación de tránsito  "
-                               "(mouse: rotar | W / S: zoom)")
+    titulo = "Gotham City - simulación de tránsito"
+    pygame.display.set_caption(titulo)
     reloj = pygame.time.Clock()
 
     configurar_gl()
     ciudad = Ciudad()
-    ciudad.auto_reloj = False             
-    carros = crear_carros(ciudad)
+    ciudad.auto_reloj = False               # el color de los semáforos lo manda el controlador
     vista_carros = VistaCarros()
+
+    modelo = ModeloCiudad({"ciudad": ciudad, "n_carros": N_CARROS, "t_verde": T_VERDE})
+    if hasattr(modelo, "sim_setup"):
+        modelo.sim_setup()
+    else:
+        modelo.setup()
 
     yaw, pitch, dist = YAW0, PITCH0, DIST0
     arrastrando = False
     dt = 0.0
+    t_titulo = 0.0
 
     corriendo = True
     while corriendo:
@@ -85,16 +96,21 @@ def main():
         pitch = max(5.0, min(90.0, pitch))
         dist = max(30.0, min(1500.0, dist))
 
-    
-        ciudad.actualizar(dt)
-        for carro in carros:
-            carro.actualizar(dt)
+        # Un paso de la simulación por cuadro; la vista solo lee el resultado
+        modelo.dt = dt
+        modelo.step()
 
- 
+        # Métricas en el título de la ventana (dos veces por segundo)
+        if modelo.tiempo - t_titulo >= 0.5:
+            t_titulo = modelo.tiempo
+            pygame.display.set_caption(
+                f"{titulo} | carros: {N_CARROS} | vel. prom: {modelo.velocidad_promedio():.1f} "
+                f"| detenidos: {modelo.carros_detenidos()} | cruces/min: {modelo.cruces_por_minuto():.0f}")
+
         gl.glClear(gl.GL_COLOR_BUFFER_BIT | gl.GL_DEPTH_BUFFER_BIT)
         colocar_camara(yaw, pitch, dist)
         ciudad.dibujar()
-        vista_carros.dibujar(carros)
+        vista_carros.dibujar(modelo.carros)
         pygame.display.flip()
 
         dt = min(reloj.tick(60) / 1000.0, 0.05)
