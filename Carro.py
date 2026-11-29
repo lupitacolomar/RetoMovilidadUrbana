@@ -257,8 +257,8 @@ class ControladorInterseccion(ap.Agent):
 # AGENTE: CARRO
 # ===========================================================================
 
-A_ACEL = 3.5          # aceleración (u/s^2)
-B_CONF = 4.0          # frenado cómodo
+A_ACEL = 5.5          # aceleración (u/s^2)
+B_CONF = 6.0          # frenado cómodo
 B_MAX = 10.0          # frenado máximo
 V_GIRO = 6.0          # velocidad al dar una vuelta
 V_LAT = 3.0           # velocidad lateral en un cambio de carril
@@ -321,7 +321,7 @@ class CarroAgente(ap.Agent):
         self.d = d
         self.lat = self.lat_obj = tramo.offs[carril]
         self.velocidad = velocidad
-        self.vel_crucero = self.model.azar.uniform(9.0, 13.0)
+        self.vel_crucero = self.model.azar.uniform(15.0, 20.0)
         self.planear_siguiente()
         self.colocar_en_tramo()
 
