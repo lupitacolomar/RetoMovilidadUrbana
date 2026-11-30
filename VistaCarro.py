@@ -5,24 +5,23 @@ from Ciudad import ESCALA_CARRO
 from objloader import OBJ
 
 COLORES_CARRO = [
-    (0.64, 0.13, 0.11),  
-    (0.15, 0.35, 0.78),   
-    (0.92, 0.76, 0.10),  
-    (0.18, 0.55, 0.30), 
-    (0.93, 0.93, 0.93),   
-    (0.48, 0.22, 0.62),   
+    (0.64, 0.13, 0.11),
+    (0.15, 0.35, 0.78),
+    (0.92, 0.76, 0.10),
+    (0.18, 0.55, 0.30),
+    (0.93, 0.93, 0.93),
+    (0.48, 0.22, 0.62),
 ]
 MATERIAL_PINTURA = "Material.001"
-Y_SUELO = 0.02 + 1.22 * ESCALA_CARRO   # las llantas llegan hasta y = -1.22
+Y_SUELO = 0.02 + 1.22 * ESCALA_CARRO
 
-# Posiciones locales respecto a carroceria.obj (orientada hacia +Z)
 POS_LLANTA_TRAS = (0.0, -0.5, -2.3)
 POS_LLANTA_FL   = (-1.5, -0.5, 3.5)
 POS_LLANTA_FR   = (1.5, -0.5, 3.5)
 
 
 class _ModeloCarro(OBJ):
-    generate_on_init = False    
+    generate_on_init = False
 
 
 class VistaCarros:
@@ -54,7 +53,7 @@ class VistaCarros:
     def dibujar(self, carros):
         gl.glEnable(gl.GL_LIGHTING)
         gl.glEnable(gl.GL_LIGHT0)
-        gl.glEnable(gl.GL_NORMALIZE)     
+        gl.glEnable(gl.GL_NORMALIZE)
         gl.glLightfv(gl.GL_LIGHT0, gl.GL_POSITION, [150.0, 280.0, 100.0, 0.0])
 
         for carro in carros:

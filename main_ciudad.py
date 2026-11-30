@@ -1,10 +1,3 @@
-"""Simulación de tránsito en Gotham con agentes (AgentPy) y visor OpenGL.
-
-Controles
-    Arrastrar con el mouse (botón izquierdo) ... rotar / inclinar la cámara
-    W / S ..................................... acercar / alejar
-"""
-
 import pygame
 from pygame.locals import DOUBLEBUF, OPENGL
 from OpenGL import GL as gl
@@ -18,11 +11,10 @@ ANCHO, ALTO = 1280, 800
 FONDO = (38 / 255, 44 / 255, 62 / 255)
 
 YAW0, PITCH0, DIST0 = 0.0, 40.0, 250.0
-FOV = 48.0            # grados (campo de visión vertical)
+FOV = 48.0
 
-# Parámetros de la simulación (las variables del análisis)
-N_CARROS = 20         # cantidad de carros
-T_VERDE = 8.0         # segundos de verde de cada semáforo
+N_CARROS = 20
+T_VERDE = 8.0
 
 
 def configurar_gl():
@@ -40,7 +32,7 @@ def configurar_gl():
     gl.glLoadIdentity()
     glu.gluPerspective(FOV, ANCHO / ALTO, 1.0, 4000.0)
     gl.glMatrixMode(gl.GL_MODELVIEW)
-    
+
     gl.glEnable(gl.GL_FOG)
     gl.glFogfv(gl.GL_FOG_COLOR, (*FONDO, 1.0))
     gl.glFogi(gl.GL_FOG_MODE, gl.GL_EXP2)
@@ -49,12 +41,11 @@ def configurar_gl():
 
 
 def colocar_camara(yaw, pitch, dist):
-    """Cámara orbital alrededor del centro de la ciudad (el origen)."""
     gl.glLoadIdentity()
     gl.glTranslatef(0.0, 0.0, -dist)
-    gl.glRotatef(pitch, 1.0, 0.0, 0.0)      # 90 = vista cenital
+    gl.glRotatef(pitch, 1.0, 0.0, 0.0)
     gl.glRotatef(yaw, 0.0, 1.0, 0.0)
-    gl.glScalef(1.0, 1.0, -1.0)             # el norte (z grande) queda al fondo
+    gl.glScalef(1.0, 1.0, -1.0)
 
 
 def main():
@@ -66,7 +57,7 @@ def main():
 
     configurar_gl()
     ciudad = Ciudad()
-    ciudad.auto_reloj = False               # el color de los semáforos lo manda el controlador
+    ciudad.auto_reloj = False
     vista_carros = VistaCarros()
 
     modelo = ModeloCiudad({"ciudad": ciudad, "n_carros": N_CARROS, "t_verde": T_VERDE})
@@ -102,11 +93,9 @@ def main():
         pitch = max(5.0, min(90.0, pitch))
         dist = max(30.0, min(1500.0, dist))
 
-        # Un paso de la simulación por cuadro; la vista solo lee el resultado
         modelo.dt = dt
         modelo.step()
 
-        # Métricas en el título de la ventana (dos veces por segundo)
         if modelo.tiempo - t_titulo >= 0.5:
             t_titulo = modelo.tiempo
             pygame.display.set_caption(

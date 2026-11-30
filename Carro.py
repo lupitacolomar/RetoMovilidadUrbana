@@ -1,26 +1,9 @@
-"""Lógica multiagente de la ciudad (AgentPy).
-
-Agentes:
-    CarroAgente              basado en objetivos (híbrido): frena, planea giros, cambia de carril
-    ControladorInterseccion  basado en modelo: semáforo con memoria y árbitro de paso
-Comunicación:
-    mensajes tipo FIPA-ACL (REQUEST, AGREE, REFUSE, INFORM) entre carro y controlador;
-    entre carros solo hay percepción (distancia al de adelante).
-Modelo:
-    ModeloCiudad crea los agentes, avanza la simulación y mide el tráfico.
-"""
-
 import math
 import random
 from collections import deque
 
 import agentpy as ap
 
-
-
-# ===========================================================================
-# MENSAJES
-# ===========================================================================
 
 def crear_mensaje(performative, sender, receiver, content):
     return {
@@ -31,13 +14,9 @@ def crear_mensaje(performative, sender, receiver, content):
     }
 
 
-# ===========================================================================
-# GEOMETRIA: TRAMOS Y CRUCES
-# ===========================================================================
-
 LARGO_CARRO = 4.4
-D_LINEA = 10.0                       # línea de alto: distancia al centro de la intersección
-D_ALTO = D_LINEA + LARGO_CARRO / 2   # distancia a la que se detiene el CENTRO del carro
+D_LINEA = 10.0
+D_ALTO = D_LINEA + LARGO_CARRO / 2
 RADIO_GIRO = 7.0
 PASOS_CURVA = 20
 
@@ -50,7 +29,6 @@ def unitario(dx, dz):
 
 
 def dif_angulo(a, b):
-    """Diferencia a -> b en radianes, dentro de (-pi, pi]."""
     d = (b - a) % (2 * math.pi)
     return d - 2 * math.pi if d > math.pi else d
 
@@ -59,11 +37,11 @@ class Tramo:
     def __init__(self, a, b, arista, adelante, eje, acceso):
         (ax, _, az), (bx, _, bz) = arista.ruta[0], arista.ruta[-1]
         ux, uz = unitario(bx - ax, bz - az)
-        self.n = (-uz, ux)                        # normal del sentido a -> b de la arista
+        self.n = (-uz, ux)
         if adelante:
             self.inicio, self.fin = (ax, az), (bx, bz)
             self.u = (ux, uz)
-            self.offs = list(arista.carriles_ab)  # 0 = carril interior ... último = exterior
+            self.offs = list(arista.carriles_ab)
         else:
             self.inicio, self.fin = (bx, bz), (ax, az)
             self.u = (-ux, -uz)
@@ -73,12 +51,11 @@ class Tramo:
         self.rumbo = math.degrees(math.atan2(self.u[0], self.u[1]))
         self.tipo = arista.tipo
         self.prioridad = PRIORIDAD_VIA[arista.tipo]
-        self.eje = eje          # "EW" o "NS"
-        self.acceso = acceso    # lado de la intersección b por el que llega: norte, sur, este, oeste
+        self.eje = eje
+        self.acceso = acceso
 
 
 def crear_tramos(ciudad):
-    """Devuelve ({(a, b): Tramo} para los dos sentidos de cada calle, {nodo: [vecinos]})."""
     col_fila = {i: cf for cf, i in ciudad.idx.items()}
     tramos = {}
     vecinos = {i: [] for i in range(len(ciudad.nodos))}
@@ -96,7 +73,6 @@ def crear_tramos(ciudad):
 
 
 def giro_entre(t1, t2):
-    """'recto', 'izquierda' o 'derecha' al pasar del tramo t1 al t2."""
     cruz = t1.u[0] * t2.u[1] - t1.u[1] * t2.u[0]
     if abs(cruz) < 0.3:
         return "recto"
@@ -104,9 +80,6 @@ def giro_entre(t1, t2):
 
 
 class Cruce:
-    """Trayectoria dentro de la intersección, desde la línea de alto hasta el
-    inicio del tramo de salida (curva Bézier cuadrática en los giros)."""
-
     def __init__(self, p0, t1, k1, t2, k2):
         u1, u2 = t1.u, t2.u
         s1 = (t1.inicio[0] + t1.n[0] * t1.offs[k1], t1.inicio[1] + t1.n[1] * t1.offs[k1])
@@ -118,13 +91,13 @@ class Cruce:
 
         self.puntos = [p0]
         self.rumbos = [r1]
-        if abs(cruz) < 0.3:                                # derecho
+        if abs(cruz) < 0.3:
             self.puntos.append(fin)
             self.rumbos.append(r2)
-        else:                                              # giro
+        else:
             wx, wz = s2[0] - s1[0], s2[1] - s1[1]
             t = (wx * u2[1] - wz * u2[0]) / cruz
-            pc = (s1[0] + t * u1[0], s1[1] + t * u1[1])    # esquina entre los dos carriles
+            pc = (s1[0] + t * u1[0], s1[1] + t * u1[1])
             r = min(RADIO_GIRO, 0.9 * math.dist(p0, pc), 0.9 * math.dist(pc, fin))
             pa = (pc[0] - u1[0] * r, pc[1] - u1[1] * r)
             pb = (pc[0] + u2[0] * r, pc[1] + u2[1] * r)
@@ -147,7 +120,6 @@ class Cruce:
         self.longitud = self.acum[-1]
 
     def punto_en(self, s):
-        """Posición (x, z) y rumbo (grados) a la distancia s dentro del cruce."""
         s = max(0.0, min(s, self.longitud))
         j = 0
         while j < len(self.acum) - 2 and self.acum[j + 1] < s:
@@ -160,19 +132,15 @@ class Cruce:
         return (p[0] + (q[0] - p[0]) * f, p[1] + (q[1] - p[1]) * f, math.degrees(rumbo))
 
 
-# ===========================================================================
-# AGENTE: CONTROLADOR DE INTERSECCION
-# ===========================================================================
-
 class ControladorInterseccion(ap.Agent):
 
     def setup(self):
         self.nodo = None
         self.semaforos = []
-        self.fases = []             # (luz del eje EW, luz del eje NS, duración en s)
+        self.fases = []
         self.fase = 0
         self.t_fase = 0.0
-        self.autorizados = {}       # id del carro -> contenido de su solicitud
+        self.autorizados = {}
         self.buzon = []
 
     def configurar(self, nodo, semaforos, t_verde, t_amarillo, t_despeje, desfase):
@@ -188,7 +156,6 @@ class ControladorInterseccion(ap.Agent):
         ]
         self.actualizar_fase(desfase)
 
-    # fase del semáforo
     def luz(self, eje):
         return self.fases[self.fase][0 if eje == "EW" else 1]
 
@@ -200,14 +167,11 @@ class ControladorInterseccion(ap.Agent):
         for sem in self.semaforos:
             sem.estado = self.luz(sem.eje)
 
-    # coordinación con los carros
     @staticmethod
     def hay_conflicto(a, b):
         if a['eje'] != b['eje']:
             return True
         if a['acceso'] == b['acceso']:
-            # mismo acceso: solo hay conflicto si un giro cruza el carril del otro
-            # (carril 0 = interior/izquierda, el último = exterior/derecha)
             for x, y in ((a, b), (b, a)):
                 if x['giro'] == "izquierda" and x['carril'] > y['carril']:
                     return True
@@ -253,37 +217,33 @@ class ControladorInterseccion(ap.Agent):
         self.model.enviar(respuesta)
 
 
-# ===========================================================================
-# AGENTE: CARRO
-# ===========================================================================
-
-A_ACEL = 5.5          # aceleración (u/s^2)
-B_CONF = 6.0          # frenado cómodo
-B_MAX = 10.0          # frenado máximo
-V_GIRO = 6.0          # velocidad al dar una vuelta
-V_LAT = 3.0           # velocidad lateral en un cambio de carril
-DIST_MIN = 1.5        # separación mínima con el carro de adelante
-T_SEG = 1.0           # tiempo de separación (s)
-ALCANCE = 18.0        # hasta dónde "ve" al carro de adelante
-SONDAS = (2.5, 5.0, 7.5, 10.0, 12.5, 15.0, 18.0)   # puntos de su camino que revisa
+A_ACEL = 5.5
+B_CONF = 6.0
+B_MAX = 10.0
+V_GIRO = 6.0
+V_LAT = 3.0
+DIST_MIN = 1.5
+T_SEG = 1.0
+ALCANCE = 18.0
+SONDAS = (2.5, 5.0, 7.5, 10.0, 12.5, 15.0, 18.0)
 RADIO_SONDA = 2.0
-RADIO_SONDA_CRUCE = 2.4   # un poco más amplio dentro de la intersección (los carros van girando)
+RADIO_SONDA_CRUCE = 2.4
 ANCHO_CONO = 1.9
-D_MIN_CAMBIO = 14.0   # un carro solo se cambia de carril si ya avanzó esto en el tramo
-D_FIN_CAMBIO = 4.0    # ...y si le falta al menos esto antes de la línea de alto
-DIST_CAMBIO = 12.0    # espacio libre que necesita en el carril destino
-T_REINTENTO = 0.3     # cada cuánto repite su solicitud si se la rechazan
-T_ATORADO = 3.0       # si tiene permiso pero lleva este tiempo detenido lejos de la línea, lo devuelve
+D_MIN_CAMBIO = 14.0
+D_FIN_CAMBIO = 4.0
+DIST_CAMBIO = 12.0
+T_REINTENTO = 0.3
+T_ATORADO = 3.0
 
 
 class CarroAgente(ap.Agent):
 
     def setup(self):
-        self.tramo = None           # calle (y sentido) en la que va
+        self.tramo = None
         self.carril = 0
-        self.carril_prev = 0        # carril del que viene mientras se cambia
-        self.d = 0.0                # distancia recorrida en el tramo
-        self.lat = 0.0              # desplazamiento lateral actual
+        self.carril_prev = 0
+        self.d = 0.0
+        self.lat = 0.0
         self.lat_obj = 0.0
         self.v_lat = 0.0
         self.cambiando = False
@@ -294,12 +254,12 @@ class CarroAgente(ap.Agent):
         self.estado = "RECTO"
         self.color = 0
 
-        self.tramo_sig = None       # siguiente calle que va a tomar
+        self.tramo_sig = None
         self.giro = "recto"
-        self.k_obj = 0              # carril en el que debe llegar a la intersección
-        self.k_sig = 0              # carril en el que sale de ella
+        self.k_obj = 0
+        self.k_sig = 0
 
-        self.cruce = None           # trayectoria dentro de la intersección (si está en una)
+        self.cruce = None
         self.s_cruce = 0.0
         self.permiso = False
         self.espera_desde = None
@@ -314,14 +274,13 @@ class CarroAgente(ap.Agent):
         self.cruces = 0
         self.tiempo_espera = 0.0
 
-    # preparación
     def colocar(self, tramo, carril, d, velocidad):
         self.tramo = tramo
         self.carril = carril
         self.d = d
         self.lat = self.lat_obj = tramo.offs[carril]
         self.velocidad = velocidad
-        self.vel_crucero = self.model.azar.uniform(15.0, 20.0)
+        self.vel_crucero = self.model.azar.uniform(20.0, 25.0)
         self.planear_siguiente()
         self.colocar_en_tramo()
 
@@ -345,9 +304,7 @@ class CarroAgente(ap.Agent):
             self.k_obj = self.carril
             self.k_sig = min(self.carril, len(t2.offs) - 1)
 
-    # percepción
     def puntos_adelante(self):
-        """Puntos sobre el camino que va a seguir (la curva si está en un cruce)."""
         puntos = []
         if self.cruce is not None:
             for dd in SONDAS:
@@ -365,11 +322,6 @@ class CarroAgente(ap.Agent):
         return puntos
 
     def distancia_libre(self):
-        """Espacio hasta el carro que va adelante (None si no hay ninguno cerca).
-
-        Combina dos percepciones y se queda con la más cercana:
-          - un cono recto hacia donde apunta el carro, y
-          - sondas sobre el camino que va a seguir (sirven en las curvas)."""
         rad = math.radians(self.angulo)
         fx, fz = math.sin(rad), math.cos(rad)
         cercanos = []
@@ -386,7 +338,7 @@ class CarroAgente(ap.Agent):
             return None
 
         mejor = None
-        for otro in cercanos:                       # cono recto
+        for otro in cercanos:
             rx, rz = otro.x - self.x, otro.z - self.z
             adelante = rx * fx + rz * fz
             if 0 < adelante <= ALCANCE and abs(rx * fz - rz * fx) <= ANCHO_CONO:
@@ -394,7 +346,7 @@ class CarroAgente(ap.Agent):
                 if mejor is None or hueco < mejor:
                     mejor = hueco
         radio = RADIO_SONDA_CRUCE if self.cruce is not None else RADIO_SONDA
-        for dd, px, pz in self.puntos_adelante():   # sondas por la trayectoria
+        for dd, px, pz in self.puntos_adelante():
             for otro in cercanos:
                 if (px - otro.x) ** 2 + (pz - otro.z) ** 2 < radio ** 2:
                     hueco = max(0.0, dd - LARGO_CARRO)
@@ -411,7 +363,6 @@ class CarroAgente(ap.Agent):
                 return True
         return False
 
-    # comunicación
     def pedir_paso(self):
         if self.cruce is not None or self.permiso:
             return
@@ -449,7 +400,6 @@ class CarroAgente(ap.Agent):
                 self.permiso = False
         self.buzon = []
 
-    # acción
     def actuar(self):
         dt = self.model.dt
         x0, z0, a0 = self.x, self.z, self.angulo
@@ -483,7 +433,6 @@ class CarroAgente(ap.Agent):
             if hueco < 0.5:
                 self.velocidad = 0.0
             objetivo = min(objetivo, max(0.0, hueco - DIST_MIN) / T_SEG)
-        # perfil de frenado hacia la línea de alto
         if self.permiso:
             v_linea = V_GIRO if self.giro != "recto" else self.vel_crucero
         else:
@@ -501,7 +450,6 @@ class CarroAgente(ap.Agent):
             self.colocar_en_tramo()
 
     def revisar_atorado(self, d_alto, dt):
-        """Si tiene permiso pero no avanza (algo le estorba lejos de la línea), lo devuelve."""
         if self.permiso and self.velocidad < 0.3 and d_alto - self.d > 8.0:
             self.t_atorado += dt
             if self.t_atorado >= T_ATORADO:
@@ -523,14 +471,14 @@ class CarroAgente(ap.Agent):
                 continue
             cerca = abs(otro.d - self.d) < DIST_CAMBIO
             if otro.cambiando and cerca:
-                return                      # alguien más se está cambiando aquí
+                return
             if otro.carril != nuevo and not (otro.cambiando and otro.carril_prev == nuevo):
                 continue
             if otro.d >= self.d:
                 if otro.d - self.d < DIST_CAMBIO:
                     return
             elif self.d - otro.d < DIST_CAMBIO + 1.5 * max(0.0, otro.velocidad - self.velocidad):
-                return                      # viene alguien más rápido por atrás
+                return
         self.carril_prev = self.carril
         self.carril = nuevo
         self.lat_obj = self.tramo.offs[nuevo]
@@ -625,10 +573,6 @@ class CarroAgente(ap.Agent):
         self.volante_ang += (objetivo - self.volante_ang) * min(1.0, dt * 10.0)
 
 
-# ===========================================================================
-# MODELO
-# ===========================================================================
-
 class ModeloCiudad(ap.Model):
 
     def setup(self):
@@ -639,7 +583,6 @@ class ModeloCiudad(ap.Model):
 
         self.tramos, self.vecinos = crear_tramos(self.ciudad)
 
-        # un controlador por intersección
         t_verde = self.p.get("t_verde", 8.0)
         t_amarillo = self.p.get("t_amarillo", 2.0)
         t_despeje = self.p.get("t_despeje", 1.5)
@@ -652,13 +595,11 @@ class ModeloCiudad(ap.Model):
                             self.azar.uniform(0.0, ciclo))
             self.ctrl_por_nodo[nodo] = ctrl
 
-        # los carros
         self.carros = ap.AgentList(self, self.p.get("n_carros", 20), CarroAgente)
         self.colocar_carros()
 
         self.agente_por_id = {a.id: a for a in list(self.controladores) + list(self.carros)}
 
-        # mensajes y métricas
         self.conteo_mensajes = {"REQUEST": 0, "AGREE": 0, "REFUSE": 0, "INFORM": 0}
         self.ultimos_mensajes = deque(maxlen=30)
         self.cruces = 0
@@ -682,14 +623,12 @@ class ModeloCiudad(ap.Model):
             carro.color = i % 6
             carro.colocar(tramo, carril, d, 5.0)
 
-    # comunicación
     def enviar(self, mensaje):
         self.conteo_mensajes[mensaje['performative']] += 1
         self.ultimos_mensajes.append(mensaje)
         self.agente_por_id[mensaje['receiver']].buzon.append(mensaje)
 
     def salida_libre(self, salida):
-        """¿Hay espacio al inicio del tramo de salida para que quepa un carro más?"""
         a, b, carril = salida
         tramo = self.tramos[(a, b)]
         for c in self.carros:
@@ -703,7 +642,6 @@ class ModeloCiudad(ap.Model):
         if self.ctrl_por_nodo[carro.tramo.b].luz(carro.tramo.eje) == "rojo":
             self.entradas_en_rojo += 1
 
-    # simulación
     def step(self):
         self.tiempo += self.dt
         for ctrl in self.controladores:
@@ -715,7 +653,6 @@ class ModeloCiudad(ap.Model):
         for carro in self.carros:
             carro.actuar()
 
-    # métricas
     def velocidad_promedio(self):
         return sum(c.velocidad for c in self.carros) / len(self.carros)
 

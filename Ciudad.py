@@ -4,43 +4,40 @@ import time
 import numpy as np
 from OpenGL import GL as gl
 
+COLUMNAS = 5
+FILAS = 4
+SEP_AV = 62
+SEP_CALLE = 46
+ROTACION = -20
 
-COLUMNAS = 5          # avenidas (norte-sur)  -> 5 x 4 = 20 intersecciones
-FILAS = 4             # calles (este-oeste)
-SEP_AV = 62           # separación entre avenidas
-SEP_CALLE = 46        # separación entre calles
-ROTACION = -20        # grados: las avenidas se inclinan al oeste hacia el norte
-
-FILA_PRINCIPAL = 1                         # fila de la avenida principal (recta)
+FILA_PRINCIPAL = 1
 NOMBRE_PRINCIPAL = "Schwartz Bypass"
 CELDAS_VERDES = {(0, 2): "Reservoir",      # manzanas (col, fila) sin edificios
                  (1, 2): "Robinson Park"}
 CELDA_ARKHAM = (0, 0)
 CELDA_WAYNE = (1, 1)
-CELDA_GCPD = (3, 1)                          # estación de policía con la Bat-Señal
+CELDA_GCPD = (3, 1)
 
-MARGEN_X = 9.5        # separación entre el eje de la vía y los edificios
+MARGEN_X = 9.5
 MARGEN_Z = 9.0
-SEMILLA = 21          # misma ciudad en cada ejecución
+SEMILLA = 21
 
-# Semáforos: ciclo de dos fases (este-oeste / norte-sur)
-T_VERDE = 8.0         # segundos en verde
-T_AMARILLO = 2.0      # segundos en amarillo
-ALTO_POSTE = 8.0      # altura del poste del semáforo
-ALTO_CABEZA = 4.8     # caja con las 3 luces
-RADIO_LUZ = 0.5       # radio de cada luz
+T_VERDE = 8.0
+T_AMARILLO = 2.0
+ALTO_POSTE = 8.0
+ALTO_CABEZA = 4.8
+RADIO_LUZ = 0.5
 ALTO_FAROLA = 10.0
-N_ARBOLES = 16        # árboles en Robinson Park
+N_ARBOLES = 16
 
-# Dimensiones de carriles y vehículos
 CARRO_LARGO_MODELO = 9.85
 CARRO_ANCHO_MODELO = 3.92
 ESCALA_CARRO = 0.45
-CARRO_LARGO = CARRO_LARGO_MODELO * ESCALA_CARRO     # ~4.43
-CARRO_ANCHO = CARRO_ANCHO_MODELO * ESCALA_CARRO     # ~1.76
+CARRO_LARGO = CARRO_LARGO_MODELO * ESCALA_CARRO
+CARRO_ANCHO = CARRO_ANCHO_MODELO * ESCALA_CARRO
 FACTOR_CARRIL = 1.7
-ANCHO_CARRIL = 3.0                                  # ~1.7 x 1.76 = 3.0
-CAMELLON = 1.2                                      # separador central de la autopista
+ANCHO_CARRIL = 3.0
+CAMELLON = 1.2
 assert ANCHO_CARRIL >= 1.5 * CARRO_ANCHO, "el carro no cabe cómodo en el carril"
 
 TIPOS = {
@@ -52,7 +49,6 @@ for _t in TIPOS.values():
     _t["carril"] = ANCHO_CARRIL
     _t["ancho"] = _t["carriles"] * ANCHO_CARRIL + _t["camellon"]
 
-# Colores originales para modo alambre
 COLORES = {
     "calle":      (105, 118, 140),
     "avenida":    (150, 178, 220),
@@ -86,12 +82,7 @@ ORDEN_LUCES = ("rojo", "amarillo", "verde")
 
 MEZCLA = [("caja", 0.20), ("escalonado", 0.30), ("gotica", 0.38), ("almacen", 0.12)]
 
-
-# ---------------------------------------------------------------------------
-# Clases de la simulación
-# ---------------------------------------------------------------------------
 class Arista:
-    """Tramo de calle entre dos intersecciones con sus propiedades de tráfico."""
 
     def __init__(self, a, b, tipo, nombre=None):
         self.a = a
@@ -107,12 +98,10 @@ class Arista:
                    for k in range(self.carriles // 2)]
         self.carriles_ab = [-c for c in centros]
         self.carriles_ba = [c for c in centros]
-        self.ruta = []          # puntos 3D del eje de la calle ya girados
+        self.ruta = []
         self.longitud = 0.0
 
-
 class Semaforo:
-    """Semáforo de 3 luces en un acceso de una intersección."""
 
     def __init__(self, nodo, eje, col, fila, x, z, ux, uz):
         self.nodo = nodo
@@ -123,19 +112,14 @@ class Semaforo:
         self.ux, self.uz = ux, uz
         self.estado = "rojo"
 
-
 class Edificio:
     def __init__(self, tipo, altura, huella2d, nombre=None):
         self.tipo = tipo
         self.altura = altura
         self.nombre = nombre
-        self.huella2d = huella2d    # 4 esquinas (x, z) en retícula
-        self.huella = []            # 4 esquinas 3D ya giradas
+        self.huella2d = huella2d
+        self.huella = []
 
-
-# ---------------------------------------------------------------------------
-# Generador de Geometría 3D Sólida y Alambre
-# ---------------------------------------------------------------------------
 class _GeometriaBuilder:
     def __init__(self, cx, cz, rot_deg):
         self.cx = cx
@@ -240,10 +224,6 @@ class _GeometriaBuilder:
             self.add_tri((x0, y_base, z0), (x1, y_base, z0), c0, color, rotar=rotar)
             self.add_tri((x1, y_base, z1), (x0, y_base, z1), c1, color, rotar=rotar)
 
-
-# ---------------------------------------------------------------------------
-# Clase Ciudad Principal
-# ---------------------------------------------------------------------------
 class Ciudad:
     def __init__(self):
         self.idx = {}
@@ -259,12 +239,10 @@ class Ciudad:
         self._t_ultimo = None
         self.rng = random.Random(SEMILLA)
 
-        # Modos de visualización: "hibrido" (sólido + aristas), "solido", "alambre"
         self.modo = "hibrido"
         self._display_list = None
         self.luces_semaforos_dinamicas = []
 
-        # Arreglos de alambre original para compatibilidad total
         self.vertices = None
         self.colores_v = None
 
@@ -285,13 +263,11 @@ class Ciudad:
         pos2d = []
         aristas = []
 
-        # Nodos
         for r in range(FILAS):
             for c in range(COLUMNAS):
                 self.idx[(c, r)] = len(pos2d)
                 pos2d.append(self._posicion_base(c, r))
 
-        # Aristas
         for r in range(FILAS):
             for c in range(COLUMNAS):
                 a = self.idx[(c, r)]
@@ -317,17 +293,12 @@ class Ciudad:
         bld = _GeometriaBuilder(self._cx, self._cz, ROTACION)
         self.bld = bld
 
-        # 1. Base del terreno
-        #min_x, max_x = min(xs) - 70, max(xs) + 70
-        #min_z, max_z = min(zs) - 70, max(zs) + 70
-        # 1. Base del terreno ampliada
         min_x, max_x = min(xs) - 360, max(xs) + 360
         min_z, max_z = min(zs) - 360, max(zs) + 360
         bld.add_quad((min_x, -0.05, min_z), (min_x, -0.05, max_z),
                      (max_x, -0.05, max_z), (max_x, -0.05, min_z),
                      (16, 18, 24), (0, 1, 0), rotar=True)
 
-        # Cúpula con degradado nocturno (vibras de Gotham)
         radio_cielo = 1400.0
         anillos = 12
         sectores = 36
@@ -360,7 +331,6 @@ class Ciudad:
                 bld.add_tri(p00, p01, p11, c_top, (0, -1, 0), rotar=False)
                 bld.add_tri(p00, p11, p10, c_bot, (0, -1, 0), rotar=False)
 
-        # Anillo de edificios lejanos en el horizonte
         rng_horizonte = random.Random(SEMILLA + 99)
         n_bloques_lej = 48
         radio_lej = 430.0
@@ -381,7 +351,6 @@ class Ciudad:
                 con_borde=False
             )
 
-        # 2. Banquetas perimetrales elevadas
         col_bordillo = (125, 130, 140)
         col_banqueta = (80, 84, 94)
         col_junta = (65, 68, 76)
@@ -401,14 +370,12 @@ class Ciudad:
                 for gz in np.linspace(bz0 + 4, bz1 - 4, int((bz1 - bz0)/8)):
                     bld.add_linea((bx0, 0.225, gz), (bx1, 0.225, gz), col_junta, rotar=True)
 
-                # Hidrantes de bomberos
                 hx, hz = bx1 - 1.8, bz0 + 1.8
                 bld.add_caja(hx - 0.25, 0.22, hz - 0.25, hx + 0.25, 0.95, hz + 0.25,
                              (210, 35, 35), (230, 45, 45), rotar=True)
                 bld.add_caja(hx - 0.4, 0.65, hz - 0.12, hx + 0.4, 0.80, hz + 0.12,
                              (240, 190, 40), rotar=True)
 
-        # 3. Calles y Asfalto
         col_asfalto = (32, 34, 40)
         col_asfalto_hwy = (24, 26, 32)
         col_linea_blanca = (240, 240, 245)
@@ -515,7 +482,6 @@ class Ciudad:
                                  (ca[0] + ux * dir_s * 0.9, 0.038, ca[2] + uz * dir_s * 0.9),
                                  col_linea_blanca, (0, 1, 0), rotar=True)
 
-        # 4. Cruces de intersecciones
         for i, (ix, iz) in enumerate(pos2d):
             h = radio[i]
             esq = [(ix - h, 0.022, iz - h), (ix + h, 0.022, iz - h),
@@ -524,7 +490,6 @@ class Ciudad:
             for k in range(4):
                 bld.add_linea(esq[k], esq[(k + 1) % 4], (50, 55, 65), rotar=True)
 
-        # 5. Zonas verdes
         zonas2d = {}
         for (c, r), nombre in CELDAS_VERDES.items():
             zonas2d[nombre] = self._elipse_celda(c, r)
@@ -596,7 +561,6 @@ class Ciudad:
                     bld.add_caja(bx - 1.2, 0.25, bz - 0.4, bx + 1.2, 0.65, bz + 0.4,
                                  (90, 60, 38), (110, 75, 45), rotar=True)
 
-        # 6. Farolas y Semáforos
         for ar, ruta in zip(aristas, rutas2d):
             (ax, az), (bx, bz) = ruta[0], ruta[-1]
             L = math.hypot(bx - ax, bz - az)
@@ -653,7 +617,6 @@ class Ciudad:
                     luces_sem.append((gp, gnorm, nombre_luz))
                 self.luces_semaforos_dinamicas.append((sem, luces_sem))
 
-        # 7. Edificios
         ejes = [(pos2d[ar.a], pos2d[ar.b], ar.ancho / 2) for ar in aristas]
         edificios = self._generar_edificios_solidos(ejes, bld)
         self.edificios = edificios
@@ -677,33 +640,11 @@ class Ciudad:
         self.arr_lineas = np.array(bld.lineas_v, dtype=np.float32)
         self.arr_transp = np.array(bld.transp_v, dtype=np.float32) if bld.transp_v else None
 
-        # Buffers de alambre para modo compatibilidad
         self.vertices = self.arr_lineas[0::2]
         self.colores_v = np.repeat(np.array([[120, 140, 180]], dtype=np.float32) / 255.0, len(self.vertices), axis=0)
 
         self._display_list = None
         self.actualizar(0.0)
-
-        # Anillo de edificios lejanos en el horizonte para evitar vacío alrededor
-        rng_horizonte = random.Random(SEMILLA + 99)
-        n_bloques_lej = 48
-        radio_lej = 430.0
-        for k in range(n_bloques_lej):
-            ang = 2 * math.pi * k / n_bloques_lej
-            bx = math.cos(ang) * radio_lej
-            bz = math.sin(ang) * radio_lej
-            w_b = rng_horizonte.uniform(28.0, 52.0)
-            d_b = rng_horizonte.uniform(28.0, 52.0)
-            h_b = rng_horizonte.uniform(45.0, 145.0)
-            tono = rng_horizonte.randint(24, 42)
-            bld.add_caja(
-                bx - w_b / 2, -0.1, bz - d_b / 2,
-                bx + w_b / 2, h_b, bz + d_b / 2,
-                (tono, tono + 4, tono + 12),
-                (tono + 8, tono + 12, tono + 20),
-                rotar=False,
-                con_borde=False
-            )
 
     def _generar_edificios_solidos(self, ejes, bld):
         rng = self.rng
@@ -919,13 +860,11 @@ class Ciudad:
         bld.add_caja(f[0], 0, f[1], f[2], 24.0, f[3], col_gcpd, (48, 52, 62), rotar=True)
         self._agregar_ventanas(bld, f[0], f[1], f[2], f[3], 24.0, self.rng)
 
-        # Helipuerto
         bld.add_caja(cx - 6, 24.0, cz - 6, cx + 6, 24.2, cz + 6, (38, 42, 50), (45, 50, 58), rotar=True)
         bld.add_caja(cx - 2.5, 24.25, cz - 2.0, cx - 1.7, 24.25, cz + 2.0, (240, 210, 40), rotar=True)
         bld.add_caja(cx + 1.7, 24.25, cz - 2.0, cx + 2.5, 24.25, cz + 2.0, (240, 210, 40), rotar=True)
         bld.add_caja(cx - 2.0, 24.25, cz - 0.4, cx + 2.0, 24.25, cz + 0.4, (240, 210, 40), rotar=True)
 
-        # Proyector de la Bat-Señal
         bld.add_caja(cx - 2.0, 24.0, cz + 4.0, cx + 2.0, 28.5, cz + 8.0, (55, 60, 70), (80, 85, 95), rotar=True)
         base = (cx, 28.5, cz + 6.0)
         yc, zc, R = 112.0, cz + 24.0, 16.0
@@ -940,12 +879,10 @@ class Ciudad:
             if k % 4 == 0:
                 bld.add_linea(base, aro[k], (255, 240, 160), rotar=True)
 
-        # Nube iluminada
         for k in range(n):
             k_next = (k + 1) % n
             bld.add_tri((cx, yc, zc), aro[k], aro[k_next], (255, 245, 185, 0.40), transp=True, rotar=True)
 
-        # Silueta de Batman en el centro del haz
         bat = [(-1.0, 0.25), (-0.8, 0.6), (-0.55, 0.45), (-0.4, 0.15), (-0.2, 0.2),
                (-0.12, 0.5), (0.0, 0.35), (0.12, 0.5), (0.2, 0.2), (0.4, 0.15),
                (0.55, 0.45), (0.8, 0.6), (1.0, 0.25), (0.7, -0.05), (0.4, -0.2),
@@ -1010,7 +947,6 @@ class Ciudad:
         t = max(0.0, min(1.0, ((p[0] - ax) * dx + (p[1] - az) * dz) / L2))
         return math.hypot(p[0] - (ax + t * dx), p[1] - (az + t * dz))
 
-    # Control de semáforos
     @staticmethod
     def estado_en(eje, t):
         ciclo = 2 * (T_VERDE + T_AMARILLO)
@@ -1052,14 +988,10 @@ class Ciudad:
             "arboles": self.n_arboles,
         }
 
-    # ------------------------------------------------------------------
-    # Renderizado OpenGL
-    # ------------------------------------------------------------------
     def compilar_display_list(self):
         self._display_list = gl.glGenLists(1)
         gl.glNewList(self._display_list, gl.GL_COMPILE)
 
-        # 1. Geometría sólida con iluminación
         gl.glEnable(gl.GL_LIGHTING)
         gl.glEnable(gl.GL_LIGHT0)
         gl.glEnable(gl.GL_COLOR_MATERIAL)
@@ -1077,7 +1009,6 @@ class Ciudad:
             gl.glVertex3f(x, y, z)
         gl.glEnd()
 
-        # 2. Líneas arquitectónicas
         gl.glDisable(gl.GL_LIGHTING)
         gl.glLineWidth(1.1)
         gl.glBegin(gl.GL_LINES)
@@ -1087,7 +1018,6 @@ class Ciudad:
             gl.glVertex3f(x, y, z)
         gl.glEnd()
 
-        # 3. Transparencias (Bat-Señal)
         if self.arr_transp is not None and len(self.arr_transp) > 0:
             gl.glEnable(gl.GL_BLEND)
             gl.glBlendFunc(gl.GL_SRC_ALPHA, gl.GL_ONE)
@@ -1104,7 +1034,6 @@ class Ciudad:
         gl.glEndList()
 
     def dibujar(self):
-        """Dibuja la ciudad según el modo activo (hibrido, solido o alambre)."""
         if self.auto_reloj:
             ahora = time.monotonic()
             if self._t_ultimo is not None:
@@ -1112,7 +1041,6 @@ class Ciudad:
             self._t_ultimo = ahora
 
         if self.modo == "alambre":
-            # Modo alambre tradicional
             gl.glDisable(gl.GL_LIGHTING)
             gl.glLineWidth(1.0)
             gl.glBegin(gl.GL_LINES)
@@ -1122,12 +1050,10 @@ class Ciudad:
                 gl.glVertex3f(x, y, z)
             gl.glEnd()
         else:
-            # Modo sólido o híbrido
             if self._display_list is None:
                 self.compilar_display_list()
             gl.glCallList(self._display_list)
 
-        # Semáforos dinámicos (cambian con el reloj)
         gl.glDisable(gl.GL_LIGHTING)
         for sem, luces in self.luces_semaforos_dinamicas:
             for pos, norm, nombre_luz in luces:
